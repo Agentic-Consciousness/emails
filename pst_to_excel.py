@@ -21,6 +21,7 @@ from pathlib import Path
 
 import win32com.client
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 
 PR_SENDER_SMTP = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F"
 PR_SENT_REPR_SMTP = "http://schemas.microsoft.com/mapi/proptag/0x5D02001F"
@@ -32,6 +33,13 @@ COLUMNS = [
     "Conversation", "Body", "Attachments",
 ]
 EXCEL_CELL_LIMIT = 32_767
+
+
+def literal_cell(sheet, text):
+    """Keep message content as literal text, including Excel formulas and errors."""
+    cell = WriteOnlyCell(sheet, value=text)
+    cell.data_type = "s"
+    return cell
 
 
 def sanitize(name):
@@ -302,14 +310,15 @@ def extract(pst_path, user_email, out_dir):
     ws = wb.create_sheet("Emails")
     ws.append(COLUMNS)
     for r in records:
-        ws.append([
+        values = (
             r["folder"], r["direction"], r["date_str"],
             truncate(r["from"]), truncate(r["to"]), truncate(r["cc"]), truncate(r["bcc"]),
             truncate(r["subject"]),
             "Yes" if r["is_reply"] else "No",
             r["got_reply"], r["i_replied"],
             truncate(r["conv_topic"]), truncate(r["body"]), truncate(r["attachments"]),
-        ])
+        )
+        ws.append([literal_cell(ws, text) for text in values])
     wb.save(xlsx_path)
     try:
         outlook.RemoveStore(root)
